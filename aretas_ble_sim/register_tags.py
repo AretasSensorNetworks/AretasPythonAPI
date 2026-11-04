@@ -14,7 +14,7 @@ by default the location provision.py names after the building
 
 A duplicate-MAC response counts as success (already registered). After the
 writes, the account's rtlsTagIds are printed — note these differ from the
-fabricated ids used by record/rabbitmq modes (the platform assigns its own),
+fabricated ids used by record mode (the platform assigns its own),
 which is fine: each mode is internally consistent.
 
 Full building registration (floor-plan upload + device placements) lives

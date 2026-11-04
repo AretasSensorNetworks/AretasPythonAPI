@@ -3,10 +3,9 @@ tags, all via REST, all idempotent.
 
     python -m aretas_ble_sim.provision --scenario aretas_ble_sim/samples/assist-drill.scenario.yaml --config config.cfg
 
-Why this exists: publishing to blesightings/{mac} requires the MQTT account
-to OWN device {mac} (the broker ACL checks topic-mac ownership), so the
-virtual building's receivers must exist as devices in the account before a
---transport mqtt run works. This script makes the whole setup reproducible:
+Why this exists: your MQTT credentials can only publish for receiver devices
+registered in your account, so the virtual building's receivers must exist
+as devices in the account before a --transport mqtt run works. This script makes the whole setup reproducible:
 
 1. ensures a site location named after the building (override with
    --location-name, or target an existing one with --location-id),

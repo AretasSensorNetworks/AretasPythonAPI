@@ -61,6 +61,21 @@ class DeviceService:
             return None
         return response.json()
 
+    def list_for_locations(self, location_ids: List[str]) -> Optional[List[dict]]:
+        """
+        List the devices of several site locations in one call
+
+        :param location_ids: site location ids from your account (e.g. from SiteLocationService.list())
+        :return: one flat list of device dicts (each device's `owner` tells you its location),
+                 or None if the request fails
+        """
+        response = authed_request(self.api_auth, "POST", "sensorlocation/mlist",
+                                  json_body=[str(i) for i in location_ids])
+        if response.status_code != 200:
+            self.logger.error("Failed to list devices for locations: HTTP {}".format(response.status_code))
+            return None
+        return response.json()
+
     def find_by_mac(self, location_id: str, mac: int) -> Optional[dict]:
         """
         Find a device in a site location by MAC

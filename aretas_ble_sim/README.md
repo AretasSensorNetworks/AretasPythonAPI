@@ -12,9 +12,8 @@ One codebase, three jobs:
 2. **Scored verification** — run a scenario, then ask the platform what it
    saw and score room accuracy, ingest coverage and assist-request
    detection/latency against thresholds (CI-able, non-zero exit on a miss).
-3. **Golden traces** — record mode captures byte-deterministic traces the
-   platform's unit tests replay, so unit tests and the end-to-end sim can
-   never drift apart.
+3. **Recorded traces** — record mode captures byte-deterministic traces for
+   offline analysis and regression testing.
 
 Everything the simulator creates lives under its own site location in your
 account; re-running any step is idempotent and never touches other data.
@@ -31,9 +30,9 @@ python3 -m venv ~/.venvs/aretas-ble-sim
 
 `config.ini` needs an `[ARETAS]` section with `API_URL`, `API_USERNAME`,
 `API_PASSWORD` for the account that will own the simulated building. MQTT
-publishing uses the same account's MQTT credentials (the broker's ACL checks
-that the account owns each receiver's MAC — which is why provisioning comes
-first).
+publishing uses the same account's MQTT credentials, which can only publish
+for receiver devices registered in that account — which is why provisioning
+comes first.
 
 ## Quickstart
 
@@ -61,8 +60,8 @@ opts out), and the scenario's tags — homed at that location (the platform
 requires a home location per tag: receivers only accept tags registered to
 their own site, so a tag homed elsewhere won't be heard here). Re-running
 also assigns the home to any of the scenario's tags registered before the
-platform required one. Newly registered tags enter the ingest allowlist
-within about a minute.
+platform required one. Newly registered tags are accepted within about a
+minute.
 
 ## Sample scenarios
 
@@ -89,8 +88,8 @@ python -m aretas_ble_sim.run_sim \
 Writes a JSON report and exits non-zero on a threshold miss (defaults in
 `score.py`: ingest coverage ≥ 0.9, room accuracy ≥ 0.85, assist-request
 detection = 1.0, latency p95 ≤ 15 s). Every section feature-detects its
-endpoint and reports `"skipped"` where the server doesn't have it yet, so the
-same command works against any server generation. Position error is compared
+endpoint and reports `"skipped"` where it isn't available, so the same
+command works against any server. Position error is compared
 in the registered floor plan's frame — meaningful only after provisioning has
 placed the receivers.
 
@@ -99,8 +98,7 @@ placed the receivers.
 | `--transport` | What it does |
 |---|---|
 | `mqtt` (default for live work) | Publishes real per-receiver `blesightings/{mac}` / `bleevents/{mac}` payloads — indistinguishable from firmware. Also consumes per-receiver command topics, so the retransmit-until-acknowledged event loop is exercised for real. |
-| `record` | No network: writes `trace.jsonl` + `truth.jsonl` + `manifest.json` (gzip-able golden traces; the manifest carries the per-receiver bias draws so calibration recovery is testable). Deterministic per seed. |
-| `rabbitmq` | Bypasses MQTT and publishes the enriched envelope directly (solver-only development). |
+| `record` | No network: writes `trace.jsonl` + `truth.jsonl` + `manifest.json` (gzip-able traces; the manifest carries the per-receiver bias draws so calibration recovery is testable). Deterministic per seed. |
 | `null` | Engine dry-run, no output. |
 
 Useful flags: `--duration N` (seconds, overrides the scenario), `--seed`,
@@ -172,8 +170,8 @@ behavior, placement-geometry pins. No credentials needed.
 ## Troubleshooting
 
 - **Tags never appear** — provisioning registered them less than a minute
-  ago (allowlist refresh), or the account's MQTT credentials don't own the
-  receiver MACs (provision first), or the scenario's building was generated
+  ago, or the receiver MACs aren't registered as devices in the account
+  (provision first), or the scenario's building was generated
   with `--no-png` so nothing could be placed.
 - **Tags stuck "near" a receiver without a position** — receivers are
   unplaced on the server (run provisioning without `--skip-placement`); the

@@ -43,7 +43,7 @@ for data_classifier in data_classifiers:
         data_classifier['id']))
 
 # fetch the labeled data for each classifier of interest
-labelled_data_occupied = labelled_data_query.get_labelled_data("4f99014965334c5384faebfbe65231fd")
+labelled_data_occupied = labelled_data_query.get_labelled_data("<your-classifier-id>")  # a classifier from your account (DataClassifierCRUD.list())
 labelled_data_unoccupied = labelled_data_query.get_labelled_data("ba831fd52d2041ae83c4eeffb27c1426")
 
 # we extract the column names for the table using the sensor type label from the metadata service

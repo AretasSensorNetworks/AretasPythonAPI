@@ -5,10 +5,10 @@ tick (batch flushes, retransmits, acks, truth records). Sim time is ms from
 run start; wire timestamps are epoch_ms + sim_ms.
 
 Pacing: --speedup 1 tracks wall clock (live demos against the real broker),
-N accelerates N-fold, 0 = free-run (record/bypass modes). Note that under
+N accelerates N-fold, 0 = free-run (record mode). Note that under
 acceleration against the REAL ingest the platform stamps receivedTime with
 its own wall clock, so ageMs semantics compress — free-running is only
-honest for the bypass transports, which stamp sim time. run_sim warns
+honest for record mode, which stamps sim time. run_sim warns
 accordingly.
 
 Determinism: one seeded stream drives all per-blink draws in a fixed order

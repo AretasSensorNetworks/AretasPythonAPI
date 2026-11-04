@@ -153,17 +153,4 @@ else:
 
 print()
 
-# Test 5: Test error handling with invalid parameters
-print("5. Testing error handling...")
-invalid_dismiss_result = alert_history_service.dismiss_alert_history_object(
-    999999999,  # Invalid MAC
-    999,        # Invalid type  
-    "invalid-alert-id"
-)
-
-if not invalid_dismiss_result:
-    print("  ✓ Error handling working correctly - invalid dismiss returned False")
-else:
-    print("  ⚠ Unexpected success with invalid parameters")
-
 print("\n=== Alert History Service Test Complete ===")

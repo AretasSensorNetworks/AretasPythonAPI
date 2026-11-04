@@ -1,5 +1,6 @@
 import logging
-from typing import List, Optional
+import time
+from typing import Dict, List, Optional
 
 from auth import APIAuth
 from entities import AlertLogRecord
@@ -92,15 +93,76 @@ class AlertLogService:
             self.logger.error("Error parsing alert log record {}: {}".format(event_id, e))
             return None
 
-    def purge(self, alert_id: str, age_ms: int = 0) -> Optional[int]:
+    def count_by_alert(self, start: int, end: int) -> Optional[Dict[str, int]]:
         """
-        Delete alert log records for one alert
+        Count the alert log records of every alert in the account within a time window.
+        The window may span at most 30 days (longer windows are rejected with HTTP 406).
+
+        :param start: window start, epoch ms
+        :param end: window end, epoch ms
+        :return: dict of alert ID -> number of records in the window, or None if the request fails
+        """
+        params = {'start': int(start), 'end': int(end)}
+        response = authed_request(self.api_auth, "GET", "alertlog/alerthistorycount", params=params)
+        if response.status_code != 200:
+            self.logger.error("Failed to count alert history: HTTP {} {}".format(
+                response.status_code, response.text[:200]))
+            return None
+        return response.json()
+
+    def last_alert_time(self, alert_id: str) -> Optional[int]:
+        """
+        Get the timestamp of the most recent alert log record for one alert
 
         :param alert_id: the alert ID (must belong to the authenticated account)
-        :param age_ms: only purge records older than this many milliseconds; 0 (default) purges ALL records for the alert
-        :return: the number of records removed, or None if the request fails
+        :return: epoch ms of the latest record, or None if the alert has no records or the request fails
         """
-        params = {'alertId': alert_id, 'age': int(age_ms)}
+        response = authed_request(self.api_auth, "GET", "alertlog/lastalerttime", params={'alertId': alert_id})
+        if response.status_code == 204 or (response.status_code == 200 and not response.content.strip()):
+            return None
+        if response.status_code != 200:
+            self.logger.error("Failed to fetch last alert time for {}: HTTP {} {}".format(
+                alert_id, response.status_code, response.text[:200]))
+            return None
+        value = response.json()
+        return int(value) if value is not None else None
+
+    def purge(self, alert_id: str, age_ms: int = 0, before_ms: Optional[int] = None) -> Optional[int]:
+        """
+        Delete alert log records for one alert.
+
+        The API deletes every record whose timestamp is earlier than an ABSOLUTE epoch-ms cutoff.
+        This method lets you give that cutoff directly (before_ms) or as a relative age (age_ms),
+        which is converted to the cutoff ``now - age_ms`` on your machine before sending.
+
+        Note: earlier versions of this method sent age_ms to the API unchanged, where it was read as an
+        absolute timestamp (so a relative age like 86400000 meant "before 2 Jan 1970" and removed
+        almost nothing). age_ms is now converted as documented. age_ms=0 still purges everything.
+
+        :param alert_id: the alert ID (must belong to the authenticated account)
+        :param age_ms: only purge records older than this many milliseconds (relative to now);
+                       0 (default) with no before_ms purges ALL records for the alert
+        :param before_ms: only purge records with a timestamp earlier than this epoch-ms cutoff;
+                          takes precedence over age_ms when given
+        :return: the number of records removed, or None if the request fails
+        :raises ValueError: if the resulting cutoff is not a positive timestamp (a cutoff of 0 or less
+                            would be read by the API as "purge everything")
+        """
+        if age_ms is not None and int(age_ms) < 0:
+            raise ValueError("age_ms must be >= 0")
+
+        if before_ms is not None:
+            cutoff = int(before_ms)
+        elif age_ms and int(age_ms) > 0:
+            cutoff = int(time.time() * 1000) - int(age_ms)
+        else:
+            cutoff = 0  # the API reads 0 as "now": purge every record for the alert
+
+        if (before_ms is not None or (age_ms and int(age_ms) > 0)) and cutoff <= 0:
+            raise ValueError("purge cutoff must be a positive epoch-ms timestamp (got {}); "
+                             "pass age_ms=0 explicitly to purge everything".format(cutoff))
+
+        params = {'alertId': alert_id, 'age': cutoff}
         response = authed_request(self.api_auth, "GET", "alertlog/purgealerthistory", params=params)
         if response.status_code != 200:
             self.logger.error("Failed to purge alert log for {}: HTTP {} {}".format(

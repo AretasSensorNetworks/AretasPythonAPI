@@ -11,7 +11,7 @@ from entities import AlertHistoryRecord
 class AlertHistoryService:
     """
     Use this class for managing alert history via the API
-    Provides functionality to query recent alert history from Redis cache and dismiss alerts
+    Provides functionality to query recent alert events for your account's alerts and dismiss them
     """
 
     def __init__(self, api_auth: APIAuth):
@@ -24,9 +24,9 @@ class AlertHistoryService:
 
     def list_alert_history(self, alert_ids: List[str], show_dismissed: bool = False) -> Optional[List[AlertHistoryRecord]]:
         """
-        List alert history by providing a list of alert IDs
-        
-        :param alert_ids: List of alert IDs to query for
+        List recent alert history for alerts in your account
+
+        :param alert_ids: alert IDs (each must belong to the authenticated account, e.g. from AlertService.list())
         :param show_dismissed: Whether to include dismissed alerts (default: False)
         :return: List of AlertHistoryRecord objects or None if request fails
         """
@@ -91,9 +91,9 @@ class AlertHistoryService:
         """
         Dismiss an alert history object in the backend ("mark it read")
         
-        :param mac: MAC address of the sensor
-        :param sensor_type: Type of the sensor
-        :param alert_id: ID of the alert
+        :param mac: the device MAC of the alert event (must belong to the authenticated account)
+        :param sensor_type: the sensor type of the alert event
+        :param alert_id: the alert ID (must belong to the authenticated account)
         :return: True if successful, False otherwise
         """
         url = self.api_auth.api_config.get_api_url() + "alerthistory/dismiss"

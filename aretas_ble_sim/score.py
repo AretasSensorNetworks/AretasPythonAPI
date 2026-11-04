@@ -75,7 +75,7 @@ class Scorer:
         # by the monitor) and wall-clock timestamps, while the engine's
         # truth uses seed-derived sim ids and the scenario's pinned epoch —
         # these maps translate between the two worlds. Empty maps degrade to
-        # identity (bypass/record modes, where the fabricated ids ARE the
+        # identity (record mode, where the fabricated ids ARE the
         # wire ids).
         self.sim_to_platform: dict[int, int] = {}
         self.platform_to_sim: dict[int, int] = {}
@@ -99,7 +99,7 @@ class Scorer:
         r = requests.get(self.api_url + path, params=params or {},
                          headers=self.headers, timeout=30)
         if r.status_code == 404:
-            return None                      # feature-detect: not deployed
+            return None                      # feature-detect: endpoint unavailable
         r.raise_for_status()
         return r.json() if r.content else []
 

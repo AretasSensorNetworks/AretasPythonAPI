@@ -30,7 +30,7 @@ Example (see samples/*.scenario.yaml):
         vanish:  [{atS: 300, forS: 60}]
         battery: {startPct: 95, decayPctPerHour: 0.5}
 
-rtlsTagId fabrication: in bypass/record modes there is no platform to assign
+rtlsTagId fabrication: in record mode there is no platform to assign
 the real server-derived id, so the sim derives a stable positive long from
 the MAC — deterministic across runs so golden traces never drift. Runs
 against the real ingest (mqtt transport) don't use it at all: the platform
@@ -98,8 +98,8 @@ class Scenario:
     raw: dict = field(repr=False, default_factory=dict)
 
     def registry(self) -> dict[str, dict]:
-        """Canonical MAC -> auth entry, the ingest allowlist shape —
-        used by the bypass/record enrichment path."""
+        """Canonical MAC -> registered-tag entry, used by record-mode
+        annotation."""
         return {s.mac: {"rtlsTagId": s.rtls_tag_id,
                         "ownerClientId": s.owner_client_id,
                         "tagType": s.tag_type, "enabled": s.enabled}

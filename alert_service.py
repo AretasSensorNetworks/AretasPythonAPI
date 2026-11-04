@@ -6,6 +6,7 @@ import json
 from typing import List, Optional
 
 from entities import Alert, WebServiceBoolean
+from rest_helper import authed_request, ws_bool_from_response
 from utils import Utils
 
 
@@ -181,6 +182,28 @@ class AlertService:
         else:
             self.logger.error("Failed to remove alert: {}".format(response.status_code))
             return WebServiceBoolean(False, "Failed to remove alert")
+
+    def update_contacts(self, alert_id: str, alert_emails: Optional[List[str]] = None,
+                        alert_sms_numbers: Optional[List[str]] = None) -> WebServiceBoolean:
+        """
+        Replace ONLY the notification contacts of an alert (who gets the e-mails / text messages),
+        leaving its thresholds, devices and schedule untouched. This is the one alert edit that
+        view-only logins can perform. Both lists are replaced as a whole: pass the complete new
+        list, and an empty list (or None) clears that channel.
+
+        :param alert_id: the alert ID (must belong to the authenticated account)
+        :param alert_emails: e-mail addresses to notify
+        :param alert_sms_numbers: phone numbers to text
+        :return: WebServiceBoolean
+        """
+        body = {
+            "alertId": alert_id,
+            # the API takes both contact lists as comma-separated strings
+            "alertEmails": ",".join(e.strip() for e in (alert_emails or []) if e and e.strip()),
+            "alertSMSes": ",".join(n.strip() for n in (alert_sms_numbers or []) if n and n.strip()),
+        }
+        response = authed_request(self.api_auth, "POST", "alert/updatecontacts", json_body=body)
+        return ws_bool_from_response(response, "Failed to update alert contacts")
 
     def print_config(self):
         """Print the API configuration URL"""

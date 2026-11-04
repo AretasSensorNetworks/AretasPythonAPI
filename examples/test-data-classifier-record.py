@@ -58,7 +58,7 @@ def create_samples(classifier_id: str = None):
         time.sleep(2)
 
 
-test_classifier_id = "57d4198ee732443ba722df31a266b4a3"
+test_classifier_id = "<your-classifier-id>"  # a classifier from your account
 
 create_samples(test_classifier_id)
 

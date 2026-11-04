@@ -35,7 +35,8 @@ class BuildingMapAPIClient:
 
         if response.status_code == 200:
             data = json.loads(response.content.decode())
-            return data.get("success", False)
+            # writes reply {booleanResponse, message}
+            return bool(data.get("booleanResponse", False))
         else:
             self.logger.warning("Failed to create building map: " + str(response.status_code))
             return False
@@ -56,7 +57,8 @@ class BuildingMapAPIClient:
 
         if response.status_code == 200:
             data = json.loads(response.content.decode())
-            return data.get("success", False)
+            # writes reply {booleanResponse, message}
+            return bool(data.get("booleanResponse", False))
         else:
             self.logger.warning("Failed to update building map: " + str(response.status_code))
             return False
@@ -77,7 +79,8 @@ class BuildingMapAPIClient:
 
         if response.status_code == 200:
             data = json.loads(response.content.decode())
-            return data.get("success", False)
+            # writes reply {booleanResponse, message}
+            return bool(data.get("booleanResponse", False))
         else:
             self.logger.warning("Failed to delete building map: " + str(response.status_code))
             return False

@@ -1,6 +1,5 @@
 import logging
 import requests
-import requests.utils as r_utils
 from api_config import APIConfig
 
 
@@ -27,7 +26,8 @@ class APIAuth:
             return False
         api_response = requests.get(
             self.api_config.get_api_url() + "greetings/isloggedin",
-            headers={"Authorization": "Bearer " + self.API_TOKEN}
+            headers={"Authorization": "Bearer " + self.API_TOKEN},
+            timeout=30
         )
 
         if api_response.status_code in (401, 403):
@@ -41,24 +41,70 @@ class APIAuth:
 
         :return: The new API token as a string if successful, None otherwise.
         """
-        # Build the authentication URI
-        uri = "{0}authentication/g?username={1}&password={2}".format(
-            self.api_config.get_api_url(),
-            self.api_config.get_api_username(),
-            self.api_config.get_api_password()
+        # credentials travel in a POST body, never in the URL (URLs end up in access logs)
+        api_response = requests.post(
+            self.api_config.get_api_url() + "authentication/j",
+            json={"username": self.api_config.get_api_username(),
+                  "password": self.api_config.get_api_password()},
+            timeout=30
         )
-        uri = r_utils.requote_uri(uri)
-        api_response = requests.get(uri)
 
-        if api_response.status_code in (401, 403):
+        if api_response.status_code != 200:
             self.logger.error("Could not get an access token from the API. Response code was: {}"
                               .format(api_response.status_code))
             return None
-        elif api_response.status_code >= 200:
-            self.API_TOKEN = api_response.content.decode()
-            return self.API_TOKEN
-        else:
+
+        self.API_TOKEN = api_response.content.decode().strip()
+        return self.API_TOKEN
+
+    def logout(self) -> bool:
+        """
+        Revoke the current API token on the server. A later call that needs a token will log in again
+        (unless the token was supplied at construction, in which case there is nothing to fall back on).
+
+        :return: True if the server acknowledged the logout
+        """
+        if self.API_TOKEN is None:
+            return False
+
+        api_response = requests.post(
+            self.api_config.get_api_url() + "authentication/logout",
+            # the server reads the body as the raw token string — send it unquoted
+            headers={"Authorization": "Bearer " + self.API_TOKEN, "Content-Type": "text/plain"},
+            data=self.API_TOKEN,
+            timeout=30
+        )
+
+        if api_response.status_code != 200:
+            self.logger.error("Logout failed: HTTP {}".format(api_response.status_code))
+            return False
+
+        self.API_TOKEN = None
+        return True
+
+    def auth_status(self) -> dict | None:
+        """
+        Ask the server whether the current token is accepted, and for which login.
+        Unlike refresh_token(), this never logs in on its own — it reports on the token as it is.
+
+        :return: {'booleanResponse': True, 'message': '<your username>'} when the token is valid,
+                 None when there is no token, it was rejected (401/403), or the request failed
+        """
+        if self.API_TOKEN is None:
             return None
+
+        api_response = requests.get(
+            self.api_config.get_api_url() + "authentication/authstatus",
+            headers={"Authorization": "Bearer " + self.API_TOKEN},
+            timeout=30
+        )
+
+        if api_response.status_code != 200:
+            if api_response.status_code not in (401, 403):
+                self.logger.error("Auth status check failed: HTTP {}".format(api_response.status_code))
+            return None
+
+        return api_response.json()
 
     def get_token(self, refresh_if_expired=False) -> str | None:
         """

@@ -6,6 +6,8 @@ from auth import APIAuth
 import requests
 import json
 
+from rest_helper import authed_request
+
 from utils import WebServiceBoolean
 from utils import Utils as AretasUtils
 
@@ -141,52 +143,63 @@ class DataClassifierCRUD:
             return None
 
     def delete(self, data_classifier: DataClassifier) -> WebServiceBoolean | None:
+        """
+        Delete a data classifier
 
-        base_url = self.api_auth.api_config.get_api_url() + "dataclassifier/delete"
-        headers = {
-            "Authorization": "Bearer {}".format(self.api_auth.get_token()),
-            "Content-Type": "application/json"
-        }
-
-        json_data = data_classifier.to_dict_for_api()
-
-        params = {}
-
-        req = PreparedRequest()
-        req.prepare_url(base_url, params)
-
-        response = requests.post(req.url, headers=headers, json=json_data)
+        :param data_classifier: the classifier to delete (only its id is used; must belong to the authenticated account)
+        :return: WebServiceBoolean, or None if the request fails
+        """
+        # the API's delete is a GET carrying the id as a query parameter
+        response = authed_request(self.api_auth, "GET", "dataclassifier/delete",
+                                  params={'classifierId': data_classifier.get_self_id()})
 
         if response.status_code == 200:
             response_content = json.loads(response.content.decode())
             return AretasUtils.unmarshall_webservice_bool(response_content)
+        else:
+            self.logger.warning("Bad response code: " + str(response.status_code))
+            return None
+
+    def get_by_id(self, classifier_id: str) -> DataClassifier | None:
+        """
+        Fetch a single data classifier
+
+        :param classifier_id: the classifier id (must belong to the authenticated account)
+        :return: DataClassifier, or None if not found / the request fails
+        """
+        response = authed_request(self.api_auth, "GET", "dataclassifier/getbyid",
+                                  params={'classifierId': classifier_id})
+
+        if response.status_code != 200 or not response.content.strip():
+            self.logger.warning("Bad response code: " + str(response.status_code))
+            return None
+        return DataClassifierCRUD.unmarshall_api_json(response.json())
+
+    def update(self, data_classifier: DataClassifier) -> WebServiceBoolean | None:
+        """
+        Update a data classifier. Every field is replaced, so start from the classifier as returned by
+        get_by_id() / list() and change what you need.
+
+        :param data_classifier: the classifier with its id set (must belong to the authenticated account)
+        :return: WebServiceBoolean, or None if the request fails
+        """
+        response = authed_request(self.api_auth, "POST", "dataclassifier/update",
+                                  json_body=data_classifier.to_dict_for_api())
+
+        if response.status_code == 200:
+            return AretasUtils.unmarshall_webservice_bool(response.json())
         else:
             self.logger.warning("Bad response code: " + str(response.status_code))
             return None
 
     def edit(self, data_classifier: DataClassifier) -> WebServiceBoolean | None:
+        """
+        Alias of update(), kept for existing callers
 
-        base_url = self.api_auth.api_config.get_api_url() + "dataclassifier/edit"
-        headers = {
-            "Authorization": "Bearer {}".format(self.api_auth.get_token()),
-            "Content-Type": "application/json"
-        }
-
-        json_data = data_classifier.to_dict_for_api()
-
-        params = {}
-
-        req = PreparedRequest()
-        req.prepare_url(base_url, params)
-
-        response = requests.post(req.url, headers=headers, json=json_data)
-
-        if response.status_code == 200:
-            response_content = json.loads(response.content.decode())
-            return AretasUtils.unmarshall_webservice_bool(response_content)
-        else:
-            self.logger.warning("Bad response code: " + str(response.status_code))
-            return None
+        :param data_classifier: the classifier with its id set (must belong to the authenticated account)
+        :return: WebServiceBoolean, or None if the request fails
+        """
+        return self.update(data_classifier)
 
     @staticmethod
     def unmarshall_api_json(api_json) -> DataClassifier | None:
@@ -197,5 +210,6 @@ class DataClassifierCRUD:
             description=api_json['description'],
             feature_int=api_json['featureInt'],
             regression_target_val=api_json['regressionTargetVal'],
-            required_types=[int(item) for item in api_json['requiredTypes']]
+            is_public=bool(api_json.get('isPublic', False)),
+            required_types=[int(item) for item in (api_json.get('requiredTypes') or [])]
         )

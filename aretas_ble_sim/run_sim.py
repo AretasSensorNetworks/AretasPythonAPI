@@ -1,21 +1,17 @@
 """Run a scenario. From the AretasPythonAPI repo root:
 
-    # golden trace / free-run (default transport: record)
+    # recorded trace / free-run (default transport: record)
     python -m aretas_ble_sim.run_sim --scenario aretas_ble_sim/samples/walkthrough.scenario.yaml
 
     # live against the real MQTT ingest (tags must be registered — see
     # register_tags.py — and the account must own the receiver MACs)
     python -m aretas_ble_sim.run_sim --scenario ... --transport mqtt --config config.cfg
 
-    # processing-side bypass straight into RabbitMQ (enriched payloads)
-    python -m aretas_ble_sim.run_sim --scenario ... --transport rabbitmq --config config.cfg
-
     # assertion mode (CI): score against the platform, JSON report, exit code
     python -m aretas_ble_sim.run_sim --scenario ... --transport mqtt --score report.json
 
 config.cfg keys (this repo's config.ini/config.cfg conventions):
 [MQTT] mqtt_broker, mqtt_port, mqtt_username, mqtt_password
-[RABBITMQ] rabbitmq_host, rabbitmq_port, rabbitmq_username, rabbitmq_password
 [ARETAS] API_URL, API_USERNAME, API_PASSWORD           (scoring + registration)
 """
 
@@ -32,7 +28,7 @@ from pathlib import Path
 from .engine import SimEngine
 from .scenario import load_scenario
 from .transports import (Enricher, MqttTransport, MultiTransport, NullTransport,
-                         RabbitTransport, RecordTransport, Transport)
+                         RecordTransport, Transport)
 
 log = logging.getLogger("aretas_ble_sim")
 
@@ -41,7 +37,7 @@ def build_transport(args, scenario, manifest: dict) -> Transport:
     enricher = Enricher(scenario.registry())
     transports: list[Transport] = []
 
-    if args.transport == "mqtt" or args.transport == "rabbitmq":
+    if args.transport == "mqtt":
         cfg = configparser.ConfigParser()
         if not cfg.read(args.config):
             sys.exit(f"Cannot read config file: {args.config}")
@@ -53,20 +49,13 @@ def build_transport(args, scenario, manifest: dict) -> Transport:
             username=cfg.get("MQTT", "mqtt_username"),
             password=cfg.get("MQTT", "mqtt_password"),
             receiver_macs=scenario.receiver_macs))
-    elif args.transport == "rabbitmq":
-        transports.append(RabbitTransport(
-            host=cfg.get("RABBITMQ", "rabbitmq_host"),
-            port=cfg.getint("RABBITMQ", "rabbitmq_port"),
-            username=cfg.get("RABBITMQ", "rabbitmq_username"),
-            password=cfg.get("RABBITMQ", "rabbitmq_password"),
-            enricher=enricher))
     elif args.transport == "null":
         transports.append(NullTransport())
 
     if args.transport == "record" or args.record_dir:
         out = Path(args.record_dir or f"ble-sim-out/{scenario.name}")
         transports.append(RecordTransport(out, enricher, manifest))
-        log.info("Recording golden trace to %s", out)
+        log.info("Recording trace to %s", out)
 
     return transports[0] if len(transports) == 1 else MultiTransport(transports)
 
@@ -74,10 +63,10 @@ def build_transport(args, scenario, manifest: dict) -> Transport:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Aretas BLE tag simulator")
     ap.add_argument("--scenario", required=True)
-    ap.add_argument("--transport", choices=["record", "mqtt", "rabbitmq", "null"],
+    ap.add_argument("--transport", choices=["record", "mqtt", "null"],
                     default="record")
     ap.add_argument("--record-dir", default=None,
-                    help="also record a golden trace (implied by --transport record)")
+                    help="also record a trace (implied by --transport record)")
     ap.add_argument("--config", default="config.cfg",
                     help="broker/API credentials")
     ap.add_argument("--speedup", type=float, default=None,

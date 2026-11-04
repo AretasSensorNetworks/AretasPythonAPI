@@ -173,18 +173,18 @@ class Location:
 
 @dataclass
 class BuildingMap:
-    actualDepth: int
-    actualHeight: int
-    actualWidth: int
+    actualDepth: float
+    actualHeight: float
+    actualWidth: float
     computedHeight: int
     computedWidth: int
     description: str
     id: str
     mimeType: str
     name: str
-    offsetX: int
-    offsetY: int
-    offsetZ: int
+    offsetX: float
+    offsetY: float
+    offsetZ: float
     owner: str
     ownerClientId: str
 

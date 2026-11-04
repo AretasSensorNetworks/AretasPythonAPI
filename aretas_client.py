@@ -4,7 +4,8 @@ from typing import Optional, List
 from auth import APIAuth
 import requests
 import json
-from entities import ClientLocationView, Sensor, Location, LocationSensorView
+from entities import ClientLocationView, Sensor, Location, LocationSensorView, WebServiceBoolean
+from rest_helper import authed_request, ws_bool_from_response
 from utils import Utils as AUtils
 
 
@@ -46,6 +47,90 @@ class APIClient:
         else:
             self.logger.warning("Bad response code: " + str(response.status_code))
             return None
+
+    def get_client_id(self) -> Optional[str]:
+        """
+        Get the authenticated account's client id (the `owner` of its site locations, alerts, etc.)
+
+        Returns:
+            Optional[str]: the client id, or None if the request failed.
+        """
+        response = authed_request(self.api_auth, "GET", "client/getclientid")
+        if response.status_code != 200:
+            self.logger.error("Failed to get client id: HTTP {}".format(response.status_code))
+            return None
+        # the id may arrive as bare text or as a JSON string literal
+        return response.text.strip().strip('"') or None
+
+    def me(self) -> Optional[dict]:
+        """
+        Get the identity of the authenticated login: who it is, which account it acts for,
+        what it may do, and which locations it can see.
+
+        Returns:
+            Optional[dict]: {'username': str, 'clientId': str, 'authorities': [str, ...] (e.g. ["USER"];
+            "VIEWER" means a view-only login), 'visibleLocationIds': [str, ...] or None (None / empty =
+            the whole account)}, or None if the request failed or the server is too old to support it (404).
+        """
+        response = authed_request(self.api_auth, "GET", "client/me")
+        if response.status_code == 404:
+            self.logger.warning("client/me is not available on this server")
+            return None
+        if response.status_code != 200:
+            self.logger.error("Failed to get caller identity: HTTP {}".format(response.status_code))
+            return None
+        return response.json()
+
+    def update_client(self, client: dict) -> WebServiceBoolean:
+        """
+        Update the authenticated login's own profile.
+
+        The API replaces the whole profile with what you send: any field you leave out is cleared.
+        There is no call that returns the full stored profile, so send every field you want to keep.
+        Fields the API lets you change: contactFirstName, contactLastName, contactEmail, note,
+        publicAccessToken. The username, password (use change_password()), account type and
+        enabled/disabled state can't be changed here and are kept as stored whatever you send.
+
+        If `id` is missing it is filled from me(); if `visibleLocationIds` is missing it is also copied
+        from me() so it is sent back unchanged.
+
+        Args:
+            client (dict): profile fields, e.g. {'contactFirstName': 'Ada', 'contactLastName': 'Lovelace',
+                'contactEmail': 'ada@example.com', 'note': ''}. `id` must be your own client id.
+
+        Returns:
+            WebServiceBoolean: the API's result (booleanResponse False with a message on failure).
+        """
+        body = dict(client)
+        if not body.get('id') or 'visibleLocationIds' not in body:
+            identity = self.me()
+            if identity is None:
+                return WebServiceBoolean(False, "Could not read the caller identity needed to fill in the profile")
+            body.setdefault('visibleLocationIds', identity.get('visibleLocationIds'))
+            if not body.get('id'):
+                body['id'] = identity.get('clientId')
+        # never sent: the API ignores them here and the password must go through change_password()
+        for key in ('userPassword', 'password'):
+            body.pop(key, None)
+        response = authed_request(self.api_auth, "POST", "client/update", json_body=body)
+        return ws_bool_from_response(response, "Failed to update client profile")
+
+    def change_password(self, current_password: str, new_password: str) -> WebServiceBoolean:
+        """
+        Change the authenticated login's own password. The current password must be supplied again
+        even though you are logged in. New passwords must be at least 8 characters.
+        Future logins need the new password, so update your configuration afterwards.
+
+        Args:
+            current_password (str): the password in use now.
+            new_password (str): the replacement password (8+ characters).
+
+        Returns:
+            WebServiceBoolean: e.g. (True, "Password changed") or (False, "Current password is incorrect").
+        """
+        body = {"currentPassword": current_password, "newPassword": new_password}
+        response = authed_request(self.api_auth, "POST", "client/changepassword", json_body=body)
+        return ws_bool_from_response(response, "Failed to change password")
 
     def get_active_locations(self) -> List[LocationSensorView]:
         """

@@ -5,22 +5,16 @@
                     indistinguishable from hardware; subscribes each
                     receiver's blecmd/{rxMac} so cloud app-acks close the
                     simulated event journals.
-* RabbitTransport — processing-side bypass: publishes the ENRICHED shape
-                    (what the platform's ingest service forwards) straight to
-                    the processing exchanges. No broker/auth/allowlist
-                    needed; mirrors the ingest drop policy so the stream is
-                    identical.
-* RecordTransport — golden traces: enriched batches/events + ground truth +
-                    manifest as JSONL/JSON, for solver regression fixtures —
-                    exported here so unit tests and the end-to-end sim can
-                    never drift apart.
+* RecordTransport — recorded traces: annotated batches/events + ground
+                    truth + manifest as JSONL/JSON, for offline analysis and
+                    regression fixtures.
 * NullTransport   — dry runs (counts only).
 * MultiTransport  — fan-out (e.g. mqtt + record in one run).
 
-Enrichment (Rabbit/Record) mirrors the ingest service exactly: unknown tag
-MACs are dropped, registered-but-disabled dropped, forwarded sightings gain
-tagId + ownerClientId, the batch gains receivedTime (= sim wall time;
-receivers have no RTC, ageMs is relative to send).
+Record-mode annotation: only sightings of registered, enabled tags are kept;
+kept sightings gain the tag's tagId + ownerClientId and the batch gains
+receivedTime (= sim wall time; receivers have no RTC, ageMs is relative to
+send).
 """
 
 from __future__ import annotations
@@ -102,7 +96,7 @@ class MultiTransport(Transport):
 # --------------------------------------------------------------- enrichment
 
 class Enricher:
-    """The ingest service's allowlist policy, replicated for bypass modes.
+    """Record-mode annotation: keeps registered, enabled tags only.
     registry: canonical MAC -> {rtlsTagId, ownerClientId, enabled}."""
 
     def __init__(self, registry: dict[str, dict]):
@@ -196,9 +190,10 @@ class MqttTransport(Transport):
     """Publishes the raw firmware wire to the MQTT ingest.
 
     One connection carries every simulated receiver (payload-identical to a
-    per-device connection). The account must own the receiver MACs — the
-    broker ACL authorizes per {prefix}/{mac} topic — so blecmd is subscribed
-    per receiver, never as a wildcard.
+    per-device connection). Your MQTT credentials can only publish and
+    subscribe for receiver devices registered in your account (run
+    provision.py first), so blecmd is subscribed per receiver, never as a
+    wildcard.
     """
 
     def __init__(self, host: str, port: int, username: str, password: str,
@@ -217,7 +212,7 @@ class MqttTransport(Transport):
                                   client_id=client_id)
         self.client.username_pw_set(username, password)
         if port == 8883:
-            # matches the monitors' convention (self-signed chain in the fleet)
+            # TLS without certificate verification
             self.client.tls_set()
             self.client.tls_insecure_set(True)
         self.client.on_connect = self._on_connect
@@ -272,54 +267,3 @@ class MqttTransport(Transport):
             self.publish_status(mac, False)
         self.client.loop_stop()
         self.client.disconnect()
-
-
-# ----------------------------------------------------------------- RabbitMQ
-
-class RabbitTransport(Transport):
-    """Ingest bypass for solver-only development: enriched payloads straight
-    to the processing exchanges (idempotent declares, matching the platform's
-    own topology provisioning)."""
-
-    def __init__(self, host: str, port: int, username: str, password: str,
-                 enricher: Enricher, sightings_exchange: str = "ble-sightings",
-                 events_exchange: str = "ble-events"):
-        super().__init__()
-        import pika
-
-        self._pika = pika
-        self.enricher = enricher
-        self.sightings_exchange = sightings_exchange
-        self.events_exchange = events_exchange
-        credentials = pika.PlainCredentials(username, password)
-        self.connection = pika.BlockingConnection(pika.ConnectionParameters(
-            host=host, port=port, credentials=credentials, heartbeat=60))
-        self.channel = self.connection.channel()
-        self.channel.exchange_declare(exchange=sightings_exchange,
-                                      exchange_type="fanout", durable=True)
-        self.channel.exchange_declare(exchange=events_exchange,
-                                      exchange_type="fanout", durable=True)
-
-    def publish_batch(self, t_ms, payload):
-        enriched = self.enricher.enrich_batch(t_ms, payload, self.counters)
-        if enriched is None:
-            return
-        super().publish_batch(t_ms, payload)
-        self.channel.basic_publish(exchange=self.sightings_exchange,
-                                   routing_key="", body=json.dumps(enriched))
-
-    def publish_event(self, t_ms, payload):
-        enriched = self.enricher.enrich_event(t_ms, payload, self.counters)
-        if enriched is None:
-            return
-        super().publish_event(t_ms, payload)
-        self.channel.basic_publish(
-            exchange=self.events_exchange, routing_key="",
-            body=json.dumps(enriched),
-            properties=self._pika.BasicProperties(delivery_mode=2))
-
-    def close(self):
-        try:
-            self.connection.close()
-        except Exception:
-            pass

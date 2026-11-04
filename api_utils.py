@@ -3,7 +3,7 @@ import requests
 import pandas as pd
 import plotly.graph_objects as go
 from auth import APIAuth
-from entities import Alert, AlertHistoryRecord
+from entities import Alert, AlertLogRecord
 
 
 class APIUtils:
@@ -21,9 +21,15 @@ class APIUtils:
         self.api_auth = api_auth
         self.logger = logging.getLogger(__name__)
 
-    def fetch_alert_history_record(self, eventId: int) -> AlertHistoryRecord:
+    def fetch_alert_history_record(self, eventId: int) -> AlertLogRecord:
+        """
+        Fetch one persistent alert log record by event id (an alert event from your account)
 
-        self.logger.info(f"Fetching AlertHistoryRecord for {eventId}")
+        :param eventId: the alert event id
+        :return: AlertLogRecord
+        """
+
+        self.logger.info(f"Fetching alert log record for {eventId}")
 
         url = f"{self.api_auth.api_config.get_api_url()}alertlog/getbyeventid?eventId={eventId}"
         headers = {'Authorization': f"Bearer {self.api_auth.get_token()}"}
@@ -31,8 +37,8 @@ class APIUtils:
         response = requests.get(url, headers=headers)
 
         if response.status_code == 200:
-            # Parse the JSON response into an AlertHistoryRecord model
-            return AlertHistoryRecord(**response.json())
+            # alertlog/getbyeventid returns a log record, not a recent-history cache record
+            return AlertLogRecord(**response.json())
         else:
             response.raise_for_status()
 

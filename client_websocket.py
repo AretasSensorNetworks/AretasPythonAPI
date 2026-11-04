@@ -1,4 +1,5 @@
 from auth import APIAuth
+from urllib.parse import urlsplit
 import json
 import time
 import websocket
@@ -9,13 +10,24 @@ import logging
 
 class SensorDataWebsocket:
     """
-    A class for instantiating and
+    Stream live readings for devices at one of your locations over the sensor-data WebSocket.
+
+    Pass one of your account's site location ids and the MACs of devices at that location
+    (both straight from the client location view); readings for anything else are not sent.
     """
     def __init__(self, api_auth: APIAuth,
                  target_location_id: str,
                  target_macs: list,
                  message_callback,
                  ws_trace_enable=False):
+        """
+        :param api_auth: APIAuth instance
+        :param target_location_id: id of a site location in your account
+        :param target_macs: MACs of devices at that location
+        :param message_callback: called with each reading dict
+        :param ws_trace_enable: verbose websocket-client tracing. The connection URL carries your
+            API token, so don't enable this where logs are shared.
+        """
 
         self.api_auth = api_auth
         self.ws_thread = None
@@ -50,7 +62,7 @@ class SensorDataWebsocket:
         websocket.enableTrace(self._ws_trace_enable)
         self._ws_ping_thread_run = True
         self.ws = websocket.WebSocketApp(
-            "ws://iot.aretas.ca/sensordataevents/" + self.api_auth.get_token(),
+            self.socket_url() + self.api_auth.get_token(),
             on_message=self.on_message,
             on_error=self.on_error,
             on_close=self.on_close
@@ -59,6 +71,15 @@ class SensorDataWebsocket:
         x = threading.Thread(target=self.ws_run, args=())
         x.start()
         self.ws_thread = x
+
+    def socket_url(self) -> str:
+        """
+        The sensor-data socket's base URL, derived from the configured API_URL: same host,
+        wss:// for an https API (http → ws:// for a local development server).
+        """
+        api = urlsplit(self.api_auth.api_config.get_api_url())
+        scheme = "ws" if api.scheme == "http" else "wss"
+        return "{}://{}/sensordataevents/".format(scheme, api.netloc)
 
     def on_open(self, ws):
         """the aretas sensordataevents websocket-connection-example requires the first message

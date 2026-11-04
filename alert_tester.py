@@ -11,9 +11,8 @@ The script behaves like a real device that misbehaves for a few minutes:
    with a random, obviously fake MAC,
 2. creates an alert on that device: a ceiling threshold on one sensor type, with
    notifications disabled (maxNumAlerts=0) unless --email is given,
-3. waits until the ingest accepts the new MAC (the platform refreshes its list of
-   known devices every few minutes) and until the alert engine has picked up the
-   new alert,
+3. waits until the ingest accepts the newly registered device (a few minutes after
+   it's created) and until the alert engine has picked up the new alert,
 4. sends a few readings at a normal level, at a device-like cadence (--interval,
    default 60 s), then readings above the threshold, then normal readings again,
 5. after every exceeding reading polls BOTH the persistent alert log
@@ -28,15 +27,14 @@ Exit codes: 0 = the alert fired AND returned to normal, 1 = the alert did not fi
 or did not resolve, 2 = setup problem (credentials, out-of-range values, create failed).
 
 Timing: the whole run normally takes 6-12 minutes, most of it waiting for the
-platform's periodic device-list refresh and for readings paced at --interval.
+new device to be accepted and for readings paced at --interval.
 Readings are sent with the current time as their timestamp, and the alert
 incident's timestamp is the timestamp of the reading that opened it.
 
 Hold time (--duration-trigger, ms): the condition must persist that long before the
 incident opens. The tester sends enough exceeding readings to cover it
 (ceil(hold / interval) + 1) and reports if the incident opened sooner than the hold
-time allows. The platform tolerates about 5 s of slack on the hold, so a hold of
-5000 ms or less fires on the first exceeding reading.
+time allows. A very short hold (a few seconds) fires on the first exceeding reading.
 """
 
 from __future__ import annotations

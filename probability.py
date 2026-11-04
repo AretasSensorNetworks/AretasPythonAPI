@@ -230,6 +230,7 @@ class ProbabilityServiceAPIClient:
             record_limit: int,
             n_bins: int,
             range_type: int = 0,
+            timezone_str: Optional[str] = None,
     ) -> Optional[TemporalUnivariateHistogram]:
         """
         Generates a temporal univariate histogram.
@@ -242,6 +243,8 @@ class ProbabilityServiceAPIClient:
             record_limit (int): The maximum number of records to retrieve.
             n_bins (int): The number of bins for sensor data values.
             range_type (int): Time interval type (0 for hour of day, 1 for hour of week).
+            timezone_str (str): IANA timezone (e.g. "America/Toronto") used to bucket hours; pass the
+                site\'s local zone. When omitted the server\'s own zone is used.
 
         Returns:
             Optional[TemporalUnivariateHistogram]: The histogram data or None if the request failed.
@@ -256,6 +259,8 @@ class ProbabilityServiceAPIClient:
             "nBins": n_bins,
             "rangeType": range_type,
         }
+        if timezone_str:
+            params["timezoneStr"] = timezone_str
         for mac in macs:
             params.setdefault("macs", []).append(mac)
 
@@ -282,6 +287,7 @@ class ProbabilityServiceAPIClient:
             record_limit: int,
             n_bins: int,
             range_type: int = 0,
+            timezone_str: Optional[str] = None,
     ) -> Optional[List[float]]:
         """
         Calculates the density of specific sensor data values at specific timestamps.
@@ -296,6 +302,8 @@ class ProbabilityServiceAPIClient:
             record_limit (int): The maximum number of records to retrieve.
             n_bins (int): The number of bins for sensor data values.
             range_type (int): Time interval type (0 for hour of day, 1 for hour of week).
+            timezone_str (str): IANA timezone (e.g. "America/Toronto") used to bucket hours; pass the
+                site\'s local zone. When omitted the server\'s own zone is used.
 
         Returns:
             Optional[List[float]]: A list of density values or None if the request failed.
@@ -318,6 +326,8 @@ class ProbabilityServiceAPIClient:
             "nBins": n_bins,
             "rangeType": range_type,
         }
+        if timezone_str:
+            params["timezoneStr"] = timezone_str
         for mac in macs:
             params.setdefault("macs", []).append(mac)
 
@@ -344,6 +354,7 @@ class ProbabilityServiceAPIClient:
             record_limit: int,
             n_bins: int,
             range_type: int = 0,
+            timezone_str: Optional[str] = None,
     ) -> Optional[List[float]]:
         """
         Calculates the probability of specific sensor data values occurring at specific timestamps.
@@ -358,6 +369,8 @@ class ProbabilityServiceAPIClient:
             record_limit (int): The maximum number of records to retrieve.
             n_bins (int): The number of bins for sensor data values.
             range_type (int): Time interval type (0 for hour of day, 1 for hour of week).
+            timezone_str (str): IANA timezone (e.g. "America/Toronto") used to bucket hours; pass the
+                site\'s local zone. When omitted the server\'s own zone is used.
 
         Returns:
             Optional[List[float]]: A list of probability values or None if the request failed.
@@ -380,6 +393,8 @@ class ProbabilityServiceAPIClient:
             "nBins": n_bins,
             "rangeType": range_type,
         }
+        if timezone_str:
+            params["timezoneStr"] = timezone_str
         for mac in macs:
             params.setdefault("macs", []).append(mac)
 
@@ -404,6 +419,7 @@ class ProbabilityServiceAPIClient:
             record_limit: int,
             n_bins: int,
             range_type: int = 0,
+            timezone_str: Optional[str] = None,
             scale_factor: int = 1,
             palette_choice: int = 1,
     ) -> Optional[bytes]:
@@ -418,6 +434,8 @@ class ProbabilityServiceAPIClient:
             record_limit (int): The maximum number of records to retrieve.
             n_bins (int): The number of bins for sensor data values.
             range_type (int): Time interval type (0 for hour of day, 1 for hour of week).
+            timezone_str (str): IANA timezone (e.g. "America/Toronto") used to bucket hours; pass the
+                site\'s local zone. When omitted the server\'s own zone is used.
             scale_factor (int): Factor to scale the image size.
             palette_choice (int): Color palette choice for the image.
 
@@ -439,6 +457,8 @@ class ProbabilityServiceAPIClient:
             "scaleFactor": scale_factor,
             "paletteChoice": palette_choice,
         }
+        if timezone_str:
+            params["timezoneStr"] = timezone_str
         for mac in macs:
             params.setdefault("macs", []).append(mac)
 

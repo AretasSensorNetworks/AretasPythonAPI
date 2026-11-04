@@ -1,6 +1,8 @@
 import logging
+from typing import Optional
 
 from auth import APIAuth
+from rest_helper import authed_request
 import requests
 from requests import PreparedRequest
 import json
@@ -56,7 +58,7 @@ class LabelledDataQuery:
 
         params = {
             'classifierId': classifier_id,
-            'restrict_types': restrict_types,
+            'restrictTypes': restrict_types,
             'maxTimeAlignDiff': max_time_align_diff,
             'recordLimit': record_limit,
         }
@@ -90,6 +92,122 @@ class LabelledDataQuery:
         else:
             self.logger.warning("Bad response code: " + str(response.status_code))
             return None
+
+    @staticmethod
+    def _pipeline_params(classifier_id: str, restrict_types: bool, down_sample: bool, threshold: int,
+                         moving_average: bool, window_size: int, moving_average_type: int, iq_range: float,
+                         interpolate_data: bool, interpolate_timestep: int, interpolate_type: int,
+                         record_limit: int) -> dict:
+        """Wire params shared by the labelled-data export endpoints"""
+        return {
+            'classifierId': classifier_id,
+            'restrictTypes': restrict_types,
+            'downsample': down_sample,
+            'threshold': threshold,
+            'movingAverage': moving_average,
+            'windowSize': window_size,
+            'movingAverageType': moving_average_type,
+            'iqRange': iq_range,
+            'interpolateData': interpolate_data,
+            'interpolateTimestep': interpolate_timestep,
+            'interpolateType': interpolate_type,
+            'recordLimit': record_limit,
+        }
+
+    def export_csv(self, classifier_id: str,
+                   restrict_types: bool = False,
+                   down_sample: bool = False,
+                   threshold: int = 100,
+                   moving_average: bool = False,
+                   window_size: int = 1,
+                   moving_average_type: int = 0,
+                   iq_range: float = -1.0,
+                   interpolate_data: bool = False,
+                   interpolate_timestep: int = 30000,
+                   interpolate_type: int = 0,
+                   record_limit: int = 2000000,
+                   column_ordered: bool = False,
+                   max_time_align_diff: int = 100000,
+                   ) -> Optional[bytes]:
+        """
+        Export the sensor data behind every labelled record of a classifier as a ZIP of CSV files --
+        one CSV per (record, device), named "<mac>-<start>-<end>-rowordered.csv" (or "-columnordered.csv").
+         :param classifier_id - classifierId - id of a data classifier in your account
+         :param restrict_types - restrictTypes - only export the sensor types listed in the classifier definition
+         :param down_sample - downsample - whether to downsample the data
+         :param threshold - threshold - the number of points to downsample to
+         :param moving_average - movingAverage - whether to apply a moving average
+         :param window_size - windowSize - the moving average window size
+         :param moving_average_type - movingAverageType - the type of moving average
+         :param iq_range - iqRange - interquartile-range outlier filter, -1 disables
+         :param interpolate_data - interpolateData - whether to interpolate the data
+         :param interpolate_timestep - interpolateTimestep - the interpolation timestep (ms)
+         :param interpolate_type - interpolateType - the interpolation type (0 = Akima, 1 = Linear, etc)
+         :param record_limit - recordLimit - maximum number of labelled records to export
+         :param column_ordered - columnOrdered - one column per sensor type instead of one row per reading
+         :param max_time_align_diff - maxTimeAlignDiff - column-ordered only: max ms between readings merged
+          into one row (see get_labelled_data())
+        :return: the ZIP file as bytes, or None if the request fails
+        """
+        params = self._pipeline_params(classifier_id, restrict_types, down_sample, threshold, moving_average,
+                                       window_size, moving_average_type, iq_range, interpolate_data,
+                                       interpolate_timestep, interpolate_type, record_limit)
+        params['columnOrdered'] = column_ordered
+        params['maxTimeAlignDiff'] = max_time_align_diff
+
+        response = authed_request(self.api_auth, "GET", "labelleddata/exportcsv", params=params, timeout=600)
+        if response.status_code != 200:
+            self.logger.error("Failed to export labelled data CSV: HTTP {}".format(response.status_code))
+            return None
+        return response.content
+
+    def export_images(self, classifier_id: str,
+                      restrict_types: bool = False,
+                      down_sample: bool = False,
+                      threshold: int = 100,
+                      moving_average: bool = False,
+                      window_size: int = 1,
+                      moving_average_type: int = 0,
+                      iq_range: float = -1.0,
+                      interpolate_data: bool = False,
+                      interpolate_timestep: int = 30000,
+                      interpolate_type: int = 0,
+                      record_limit: int = 2000000,
+                      field_type: int = 0,
+                      field_image_scale: float = 1.0,
+                      stacking_orientation: int = 0,
+                      rotate90: bool = False,
+                      palette_type: int = 0,
+                      ) -> Optional[bytes]:
+        """
+        Export every labelled record of a classifier as angular-field encoded images (for ML training) --
+        a ZIP of JPEGs, one per (record, device), named "<mac>-<start>-<end>.jpg". When a record covers several
+        sensor types, their images are stacked into one.
+         :param classifier_id - classifierId - id of a data classifier in your account
+         :param restrict_types ... record_limit - same data pipeline options as export_csv()
+         :param field_type - fieldType - 0 = GASF, 1 = GADF, 2 = PASF, 3 = PADF
+         :param field_image_scale - fieldImageScale - image scale factor
+         :param stacking_orientation - stackingOrientation - how per-type images are stacked when there are several
+         :param rotate90 - rotate90 - rotate each image 90 degrees
+         :param palette_type - paletteType - color palette index
+        :return: the ZIP file as bytes, or None if the request fails
+        """
+        params = self._pipeline_params(classifier_id, restrict_types, down_sample, threshold, moving_average,
+                                       window_size, moving_average_type, iq_range, interpolate_data,
+                                       interpolate_timestep, interpolate_type, record_limit)
+        params.update({
+            'fieldType': field_type,
+            'fieldImageScale': field_image_scale,
+            'stackingOrientation': stacking_orientation,
+            'rotate90': rotate90,
+            'paletteType': palette_type,
+        })
+
+        response = authed_request(self.api_auth, "GET", "labelleddata/exportimages", params=params, timeout=600)
+        if response.status_code != 200:
+            self.logger.error("Failed to export labelled data images: HTTP {}".format(response.status_code))
+            return None
+        return response.content
 
     @staticmethod
     def reshape_dataset(dataset: dict, can_cols: list):
