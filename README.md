@@ -777,7 +777,7 @@ devices = DeviceService(auth)
 
 body = DeviceService.build(owner=location['id'], mac=123456789, description="Boardroom",
                            lat=location['lat'], lon=location['lon'],
-                           notify_if_down=True, down_interval_ms=2 * 3600 * 1000)
+                           notify_if_down=True, down_threshold_ms=2 * 3600 * 1000)
 result = devices.create(body)                             # -> WebServiceBoolean
 device = devices.find_by_mac(location['id'], 123456789)   # -> dict | None
 
@@ -795,6 +795,21 @@ A newly registered device is accepted by the data ingest a few minutes after it'
 # Devices for several of your site locations in one call
 devices = devices_svc.list_for_locations(["<your-location-id>", "<another-location-id>"])   # -> List[dict]
 ```
+
+### Down notifications
+
+When `notifyIfDown` is on, the platform emails the account's contact address once a device has been silent longer than its down delay, then stays quiet about that device for 24 h. `downThresholdMs` sets the delay; `0` or absent means the platform default. The API won't accept a delay shorter than the device's floor, which is twice its measured reporting interval and never less than the platform minimum. `down_config()` reports both.
+
+```python
+cfg = devices.down_config(device['id'])        # -> dict | None
+print(cfg['effectiveMs'], cfg['floorMs'], cfg['medianIntervalMs'])
+
+devices.set_down_threshold(device, 30 * 60 * 1000)   # 30 min -> WebServiceBoolean
+devices.set_down_threshold(device, None)             # back to the platform default
+devices.reset_down_notice(device['id'])              # clear the 24 h quiet period -> WebServiceBoolean
+```
+
+`down_interval_ms` (older releases) is deprecated and ignored: the platform never read that field.
 
 ---
 
