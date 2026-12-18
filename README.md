@@ -2,6 +2,8 @@
 
 A Python client library for interacting with the Aretas IoT REST API. The library covers device and location management, historical data queries, real-time streaming, analytics, alerts, building maps, and several ancillary services (geocoding, timezone lookup, IP utilities, probability distributions).
 
+> **Use at your own risk.** This library, its examples and the Aretas API are provided "as is", without warranty of any kind, and Aretas is not responsible for the accuracy of the software, the API or any data retrieved through them. It is not a safety or alarm system. **By using any code in this repository you agree to the [Disclaimer](DISCLAIMER.md).** The code is released under the [MIT License](LICENSE).
+
 ---
 
 ## Table of Contents
@@ -47,6 +49,7 @@ A Python client library for interacting with the Aretas IoT REST API. The librar
 39. [Utilities](#utilities--utilspy)
 40. [Entities / Data Models](#entities--data-models)
 41. [BLE Tag Simulator](#ble-tag-simulator--aretas_ble_sim)
+42. [Recipe: Scheduled Alert Log & Device Status Export](#recipe-scheduled-alert-log--device-status-export)
 
 ---
 
@@ -1432,3 +1435,39 @@ Highlights:
 - Tests: `pytest aretas_ble_sim/tests`.
 
 See `aretas_ble_sim/__init__.py` and the sample scenario YAMLs for details.
+
+---
+
+## Recipe: Scheduled Alert Log & Device Status Export
+
+> By using this script you agree to the repository [Disclaimer](DISCLAIMER.md). It copies data out of the platform for reporting. It is not an alarm system, and must not replace the platform's own alert notifications or your primary safety systems.
+
+`examples/export-alert-log-and-statuses.py` is a ready-to-schedule script that pulls an account's alert events and the reporting status of every device into two CSV files, for feeding a spreadsheet, a BI tool or your own database.
+
+**1. Get a dedicated login.** Ask Aretas support for a separate *view-only* login on your account for the integration, rather than reusing a person's credentials. A view-only login can read everything in its scope but cannot change devices, alerts or settings. Leave its location scope unrestricted if you want every location, including ones added later.
+
+**2. Configure.** Copy `config.ini.sample` to `config.ini` and fill in that login. Keep the file outside version control and readable only by the account that runs the job.
+
+**3. Run it.**
+
+```bash
+pip install -r requirements.txt
+python examples/export-alert-log-and-statuses.py --config config.ini --out ./export
+```
+
+Each run logs in, reads, writes, and logs out. There is no browser involved and no token to keep alive: a login session lasts 24 hours, so a scheduled job simply logs in each time. The exit code is non-zero on failure.
+
+**4. Schedule it**, e.g. hourly with cron (`0 * * * * cd /opt/aretas && python examples/export-alert-log-and-statuses.py --out /data/aretas`) or Windows Task Scheduler.
+
+**What you get**
+
+| File | One row per | Columns |
+|---|---|---|
+| `alert_log.csv` | alert event that started in the lookback window (default 7 days, max 8) | event id, location, device MAC + name, analyte + units, alert rule name and threshold(s), reading at trigger, start and return-to-normal times (UTC ISO 8601 and epoch ms), still active |
+| `sensor_statuses.csv` | device in the account | location, device MAC + name, reporting (`online` ≤ 15 min / `stale` ≤ 24 h / `offline` / `never reported`), platform status, last check-in, minutes silent |
+
+**Loading it correctly**
+
+- **Upsert alert events on `event_id`, don't append.** An event that is still active gets its return-to-normal time on a later run. The script also re-checks any event the previous run left active, even after it falls out of the lookback window, so no event stays open in your copy forever. Keep the previous `alert_log.csv` in the output folder for that to work.
+- **Thresholds are the rule as it stands now.** If someone edits a rule, older events show the new threshold. A rule can also have a second threshold for a daily time window (site-local time), shown in `rule_time_window`. Events from a deleted rule keep their reading and times but have no rule name or threshold.
+- Files are written atomically (temp file + rename), so a reader polling the folder never sees a half-written file. They are UTF-8 with a byte-order mark so Excel opens them correctly.
